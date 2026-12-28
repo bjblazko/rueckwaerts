@@ -63,8 +63,11 @@ button:disabled { opacity: 0.4; cursor: default; }
 header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 h1 { font-size: var(--text-xl); font-weight: 600; line-height: 1.2; }
 
-.languages { display: flex; border: 1px solid var(--line); border-radius: var(--radius-md); }
-.languages button { min-width: var(--target); height: var(--target); border: 0; background: transparent; color: var(--fg-3); font-size: var(--text-sm); }
+.segments { display: flex; border: 1px solid var(--line-strong); border-radius: var(--radius-md); }
+.segments button { min-width: var(--target); height: var(--target); border: 0; border-radius: 3px; background: transparent; color: var(--fg-2); }
+.segments button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.segments.languages { border-color: var(--line); }
+.languages button { color: var(--fg-3); font-size: var(--text-sm); }
 .languages button[aria-pressed="true"] { background: var(--bg-3); color: var(--fg); }
 
 .record { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-6); }
@@ -85,18 +88,18 @@ h1 { font-size: var(--text-xl); font-weight: 600; line-height: 1.2; }
 #status { min-height: 3em; max-width: 20rem; text-align: center; text-wrap: balance; font-size: var(--text-md); font-variant-numeric: tabular-nums; }
 #status.error { color: var(--warning-ink); }
 
-.playback { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4) var(--space-3); padding-top: var(--space-6); border-top: 1px solid var(--line); }
-.play {
+.playback { display: grid; gap: var(--space-4); padding-top: var(--space-6); border-top: 1px solid var(--line); }
+.directions button { flex: 1; }
+#play {
   height: 3.5rem; display: flex; align-items: center; justify-content: center; gap: var(--space-2);
   background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius-md);
 }
-.play:enabled:hover { background: color-mix(in srgb, var(--bg), var(--fg) 5%); }
-.play.playing { background: var(--fg); color: var(--bg); }
-.play svg { width: 1rem; height: 1rem; fill: currentColor; }
-.play .stop, .play.playing .start { display: none; }
-.play.playing .stop { display: inline; }
+#play:enabled:hover { background: color-mix(in srgb, var(--bg), var(--fg) 5%); }
+#play svg { width: 1rem; height: 1rem; fill: currentColor; }
+#play.backward svg { transform: scaleX(-1); }
+#play .stop, #play.playing .start { display: none; }
+#play.playing .stop { display: inline; }
 
-.speed { grid-column: 1 / -1; }
 .speed-label { display: flex; justify-content: space-between; font-weight: 500; color: var(--fg-2); }
 output { font-variant-numeric: tabular-nums; color: var(--fg); }
 #speed { width: 100%; height: var(--target); accent-color: var(--fg); cursor: pointer; display: block; }
@@ -111,7 +114,7 @@ footer p { margin-bottom: var(--space-2); }
 <body>
 <header>
   <h1>Hüpattl! Rückwärts</h1>
-  <div class="languages" role="group" aria-label="Sprache / Language">
+  <div class="segments languages" role="group" aria-label="Sprache / Language">
     <button type="button" data-lang="de" aria-label="Deutsch">DE</button>
     <button type="button" data-lang="en" aria-label="English">EN</button>
   </div>
@@ -134,11 +137,11 @@ footer p { margin-bottom: var(--space-2); }
 </main>
 
 <section class="playback" data-i18n-label="playback">
-  <button type="button" class="play" data-direction="backward" disabled>
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path class="start" d="M13 2v12L3 8z"/><path class="stop" d="M3 3h10v10H3z"/></svg>
-    <span></span>
-  </button>
-  <button type="button" class="play" data-direction="forward" disabled>
+  <div class="segments directions" role="group" data-i18n-label="direction">
+    <button type="button" data-direction="backward" data-i18n="backward"></button>
+    <button type="button" data-direction="forward" data-i18n="forward"></button>
+  </div>
+  <button type="button" id="play" disabled>
     <svg viewBox="0 0 16 16" aria-hidden="true"><path class="start" d="M3 2v12l10-6z"/><path class="stop" d="M3 3h10v10H3z"/></svg>
     <span></span>
   </button>
@@ -177,15 +180,15 @@ const TEXTS = {
     granted: 'Das Mikrofon ist bereit. Knopf halten und sprechen.',
     recording: 'Sprich jetzt. Noch {0} s',
     processing: 'Einen Moment …',
-    ready: 'Fertig. Hör es dir an oder nimm neu auf.',
-    limit: 'Nach {0} s ist Schluss. Hör es dir an oder nimm neu auf.',
+    ready: 'Fertig. Spiel es noch einmal ab oder nimm neu auf.',
+    limit: 'Nach {0} s ist Schluss. Spiel es noch einmal ab oder nimm neu auf.',
     tooShort: 'Das war zu kurz. Halte den Knopf, solange du sprichst.',
     silent: 'Es war nichts zu hören. Prüfe das Mikrofon und sprich etwas lauter.',
     denied: 'Kein Zugriff auf das Mikrofon. Erlaube ihn in den Einstellungen des Browsers.',
     missing: 'Kein Mikrofon gefunden. Schließe eines an und versuche es noch einmal.',
     insecure: 'Der Browser gibt das Mikrofon hier nicht frei. Öffne die App über https:// oder localhost.',
     failed: 'Die Aufnahme hat nicht geklappt. Versuche es noch einmal.',
-    backward: 'Rückwärts', forward: 'Vorwärts', stop: 'Stopp',
+    direction: 'Richtung', backward: 'Rückwärts', forward: 'Vorwärts', play: 'Abspielen', stop: 'Stopp',
     speed: 'Tempo', slow: 'langsam und tief', fast: 'schnell und hoch',
     about: 'Über diese App',
     privacy: 'Deine Aufnahme bleibt im Arbeitsspeicher dieses Geräts. Sie wird nicht gespeichert und nicht gesendet. Beim Schließen oder bei der nächsten Aufnahme ist sie weg. Das Mikrofon bleibt nach einer Aufnahme bis zu einer Minute bereit, damit die nächste sofort beginnt. Aufgenommen wird nur, solange du den Knopf hältst, und einen kurzen Moment danach.',
@@ -199,15 +202,15 @@ const TEXTS = {
     granted: 'The microphone is ready. Hold the button and speak.',
     recording: 'Speak now. {0} s left',
     processing: 'One moment …',
-    ready: 'Done. Listen to it or record again.',
-    limit: 'Recording stops after {0} s. Listen to it or record again.',
+    ready: 'Done. Play it again or make a new recording.',
+    limit: 'Recording stops after {0} s. Play it again or make a new recording.',
     tooShort: 'That was too short. Hold the button while you speak.',
     silent: 'There was nothing to hear. Check the microphone and speak a little louder.',
     denied: 'No access to the microphone. Allow it in your browser settings.',
     missing: 'No microphone found. Connect one and try again.',
     insecure: 'The browser does not allow the microphone here. Open the app via https:// or localhost.',
     failed: 'The recording did not work. Try again.',
-    backward: 'Backward', forward: 'Forward', stop: 'Stop',
+    direction: 'Direction', backward: 'Backward', forward: 'Forward', play: 'Play', stop: 'Stop',
     speed: 'Speed', slow: 'slow and low', fast: 'fast and high',
     about: 'About this app',
     privacy: 'Your recording stays in the memory of this device. It is not saved and not sent. It is gone when you close the app or record again. The microphone stays ready for up to a minute after a recording, so the next one starts at once. It records only while you hold the button, and for a brief moment after.',
@@ -221,7 +224,8 @@ const mic = document.getElementById('mic');
 const statusLine = document.getElementById('status');
 const ring = document.querySelector('.ring .elapsed');
 const speed = document.getElementById('speed');
-const playButtons = [...document.querySelectorAll('.play')];
+const playButton = document.getElementById('play');
+const directionButtons = document.querySelectorAll('[data-direction]');
 
 /* ---- Language and status ------------------------------------------- */
 
@@ -290,9 +294,10 @@ async function prepareClip(blob) {
 
 /* ---- Playback ------------------------------------------------------ */
 
-let clip = null;       // { forward, backward } AudioBuffers, in memory only
-let playing = null;    // { direction, source }
-let speaker = null;    // AudioContext, created on the first playback
+let clip = null;               // { forward, backward } AudioBuffers, in memory only
+let direction = 'backward';
+let playing = null;            // AudioBufferSourceNode
+let speaker = null;            // AudioContext
 
 // The slider is logarithmic: the same way left and right is half and double the speed.
 const playbackRate = () => 2 ** Number(speed.value);
@@ -302,37 +307,46 @@ function useAudioSession() {
   if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
 }
 
+// Browsers only allow sound after a touch, click or key. Playback starts by itself after a
+// recording, so the sound output is opened while the button is pressed and released.
+function wakeSpeaker() {
+  useAudioSession();
+  speaker ??= new AudioContext();
+  if (speaker.state !== 'running') speaker.resume();
+}
+
 function enablePlayback(enabled) {
-  for (const button of playButtons) button.disabled = !enabled || !clip;
+  playButton.disabled = !enabled || !clip;
 }
 
 function stopPlaying() {
   if (!playing) return;
-  playing.source.onended = null;
-  playing.source.stop();
+  playing.onended = null;
+  playing.stop();
   playing = null;
   showPlaying();
 }
 
-function play(direction) {
+function play() {
   stopPlaying();
-  useAudioSession();
-  speaker ??= new AudioContext();
-  speaker.resume();
-  const source = new AudioBufferSourceNode(speaker, { buffer: clip[direction], playbackRate: playbackRate() });
-  source.connect(speaker.destination);
-  source.onended = () => { playing = null; showPlaying(); };
-  source.start();
-  playing = { direction, source };
+  wakeSpeaker();
+  playing = new AudioBufferSourceNode(speaker, { buffer: clip[direction], playbackRate: playbackRate() });
+  playing.connect(speaker.destination);
+  playing.onended = () => { playing = null; showPlaying(); };
+  playing.start();
   showPlaying();
 }
 
+function chooseDirection(next) {
+  direction = next;
+  showPlaying();
+  if (!playButton.disabled) play();
+}
+
 function showPlaying() {
-  for (const button of playButtons) {
-    const isPlaying = playing?.direction === button.dataset.direction;
-    button.classList.toggle('playing', isPlaying);
-    button.querySelector('span').textContent = text(isPlaying ? 'stop' : button.dataset.direction);
-  }
+  playButton.className = playing ? 'playing' : direction;
+  playButton.querySelector('span').textContent = text(playing ? 'stop' : 'play');
+  for (const button of directionButtons) button.setAttribute('aria-pressed', button.dataset.direction === direction);
 }
 
 function showSpeed() {
@@ -385,7 +399,7 @@ async function startTake() {
   if (!navigator.mediaDevices || !window.MediaRecorder) return showStatus('insecure');
   stopPlaying();
   enablePlayback(false);
-  useAudioSession();
+  wakeSpeaker();
   const current = take = { released: false, recorder: null, startedAt: 0, problem: null, limitReached: false };
   mic.classList.add('held');
   if (!isMicrophoneOpen()) showStatus('waiting');
@@ -445,6 +459,7 @@ async function finishTake(current, blob) {
     clip = result;
     if (current.limitReached) endTake('limit', MAX_SECONDS);
     else endTake('ready');
+    play();
   } catch {
     endTake('failed');
   }
@@ -468,6 +483,7 @@ mic.addEventListener('pointerdown', event => {
   mic.setPointerCapture(event.pointerId);
   startTake();
 });
+mic.addEventListener('pointerup', wakeSpeaker);
 mic.addEventListener('lostpointercapture', releaseTake);
 mic.addEventListener('contextmenu', event => event.preventDefault());
 mic.addEventListener('keydown', event => {
@@ -493,15 +509,16 @@ document.addEventListener('visibilitychange', () => {
   else closeMicrophone();
 });
 
-for (const button of playButtons) {
-  button.addEventListener('click', () => {
-    if (playing?.direction === button.dataset.direction) stopPlaying();
-    else play(button.dataset.direction);
-  });
+playButton.addEventListener('click', () => {
+  if (playing) stopPlaying();
+  else play();
+});
+for (const button of directionButtons) {
+  button.addEventListener('click', () => chooseDirection(button.dataset.direction));
 }
 speed.addEventListener('input', () => {
   showSpeed();
-  if (playing) playing.source.playbackRate.value = playbackRate();
+  if (playing) playing.playbackRate.value = playbackRate();
 });
 for (const button of document.querySelectorAll('[data-lang]')) {
   button.addEventListener('click', () => showLanguage(button.dataset.lang));

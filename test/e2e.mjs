@@ -125,7 +125,7 @@ const app = appDriver(page);
 const { run } = app;
 
 const check = async (name, body) => { await body(); console.log(`ok  ${name}`); };
-const disabled = () => run(`[...document.querySelectorAll('.play')].map(b => b.disabled)`);
+const disabled = () => run(`document.getElementById('play').disabled`);
 const record = async seconds => {
   await app.press();
   await app.waitForStatus(/Sprich jetzt/);
@@ -142,7 +142,7 @@ try {
   await app.open(address);
 
   await check('starts empty, playback disabled', async () => {
-    assert.deepEqual(await disabled(), [true, true]);
+    assert.equal(await disabled(), true);
     await app.screenshot('start');
   });
 
@@ -150,7 +150,7 @@ try {
     await app.press();
     await app.release();
     await app.waitForStatus(/bereit|zu kurz/);
-    assert.deepEqual(await disabled(), [true, true]);
+    assert.equal(await disabled(), true);
   });
 
   await check('records while held, then offers playback', async () => {
@@ -160,13 +160,19 @@ try {
     await app.screenshot('recording');
     await app.release();
     await app.waitForStatus(/Fertig/);
-    assert.deepEqual(await disabled(), [false, false]);
+    assert.equal(await disabled(), false);
     await app.screenshot('ready');
   });
 
-  await check('backward is the exact reverse of forward', async () => {
-    await app.click('[data-direction=backward]');
+  await check('plays backward by itself after the release', async () => {
+    assert.equal(await run(`played.length`), 1);
+    assert.equal(await run(`played[0].context.state`), 'running');
+    assert.equal(await run(`played[0].buffer === clip.backward`), true);
+  });
+
+  await check('switching the direction plays the exact reverse', async () => {
     await app.click('[data-direction=forward]');
+    assert.equal(await run(`played.length`), 2);
     const result = await run(`(() => {
       const [back, forth] = played.map(s => s.buffer.getChannelData(0));
       return { length: forth.length, seconds: played[0].buffer.duration, mirrored: back.every((s, i) => s === forth[forth.length - 1 - i]), same: back.every((s, i) => s === forth[i]) };
@@ -183,8 +189,17 @@ try {
     await app.click('[data-direction=backward]');
     assert.equal(await run(`played.at(-1).playbackRate.value`), 0.5);
     await app.screenshot('playing');
-    await app.click('[data-direction=backward]');
-    assert.equal(await run(`document.querySelectorAll('.playing').length`), 0);
+  });
+
+  await check('the play button stops and plays again', async () => {
+    const label = () => run(`document.querySelector('#play span').textContent`);
+    assert.equal(await label(), 'Stopp');
+    await app.click('#play');
+    assert.equal(await label(), 'Abspielen');
+    const before = await run(`played.length`);
+    await app.click('#play');
+    assert.equal(await run(`played.length`), before + 1);
+    assert.equal(await label(), 'Stopp');
   });
 
   await check('works with the keyboard', async () => {
@@ -203,7 +218,7 @@ try {
     await app.press();
     await app.waitForStatus(/Kein Zugriff/);
     await app.release();
-    assert.deepEqual(await disabled(), [false, false]);
+    assert.equal(await disabled(), false);
     await app.screenshot('denied');
   });
 
@@ -247,7 +262,7 @@ try {
     await app.press();
     await app.waitForStatus(/Nach 15 s ist Schluss/, 18000);
     await app.release();
-    assert.deepEqual(await disabled(), [false, false]);
+    assert.equal(await disabled(), false);
   });
 
   await check('turns the microphone off when the page is left', async () => {
@@ -266,7 +281,7 @@ try {
 
   await check('switches to English', async () => {
     await app.click('[data-lang=en]');
-    assert.equal(await run(`document.querySelector('[data-direction=backward] span').textContent`), 'Backward');
+    assert.equal(await run(`document.querySelector('[data-direction=backward]').textContent`), 'Backward');
     await app.screenshot('english');
   });
 

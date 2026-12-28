@@ -4,7 +4,7 @@ Hold the button, say something, let go, and hear it backward. A small web app fo
 finding out what words sound like in reverse, in German and English.
 
 - Records while you hold the button (mouse, finger, space bar or Enter), up to 15 seconds.
-- Plays the recording backward or forward, as often as you like.
+- Plays it backward as soon as you let go. Switch the direction, or play it again as often as you like.
 - The speed slider works like a tape: slow is low, fast is high (0.5× to 2×), also while playing.
 - **Nothing is saved and nothing is sent.** The recording exists only in memory. It is gone when you
   close the page or make a new one. The page's Content Security Policy (`connect-src 'none'`)

@@ -13,6 +13,8 @@ Follows the `huepattl-rams-design` skill. The one job of the screen: record a wo
   indicator stays on for that time; the app says so under "About this app".
 - **Recording runs on for 0.3 s after release,** because the finger is up before the last sound is out.
 - **No echo cancellation or noise suppression:** they are made for calls and swallow quiet beginnings.
+- **Playback starts by itself after a recording,** in the chosen direction, backward at first. Switching
+  the direction plays the recording right away; one button plays it again or stops it.
 - **Silence at both ends is cut off,** so backward playback starts right away.
 - **Tape-style speed:** pitch follows speed. The slider is logarithmic with normal speed in the middle.
 - **A failed or too short take keeps the previous recording.**
