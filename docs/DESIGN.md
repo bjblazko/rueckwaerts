@@ -15,6 +15,8 @@ Follows the `huepattl-rams-design` skill. The one job of the screen: record a wo
 - **No echo cancellation or noise suppression:** they are made for calls and swallow quiet beginnings.
 - **Playback starts by itself after a recording,** in the chosen direction, backward at first. Switching
   the direction plays the recording right away; one button plays it again or stops it.
+- **`navigator.audioSession` is left alone.** Setting it to `play-and-record` made Safari on the Mac
+  play nothing, without any error (found with a real microphone; a simulated one does not show it).
 - **Silence at both ends is cut off,** so backward playback starts right away.
 - **Tape-style speed:** pitch follows speed. The slider is logarithmic with normal speed in the middle.
 - **A failed or too short take keeps the previous recording.**

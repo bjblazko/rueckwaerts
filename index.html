@@ -302,15 +302,9 @@ let speaker = null;            // AudioContext
 // The slider is logarithmic: the same way left and right is half and double the speed.
 const playbackRate = () => 2 ** Number(speed.value);
 
-// iPhone and iPad: audible with the silent switch on, without cutting off the open microphone.
-function useAudioSession() {
-  if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
-}
-
 // Browsers only allow sound after a touch, click or key. Playback starts by itself after a
 // recording, so the sound output is opened while the button is pressed and released.
 function wakeSpeaker() {
-  useAudioSession();
   speaker ??= new AudioContext();
   if (speaker.state !== 'running') speaker.resume();
 }
