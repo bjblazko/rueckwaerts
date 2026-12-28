@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<!--
+  Hüpattl! Rückwärts
+  Copyright (c) 2026 Timo Böwing. MIT License, provided without warranty:
+  https://github.com/bjblazko/rueckwaerts/blob/main/LICENSE
+
+  This file is the whole app. The files next to it (manifest, sw.js, icons)
+  only make it installable and usable offline.
+-->
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- connect-src 'none': the page itself is unable to send a recording anywhere. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Hüpattl! Rückwärts</title>
+<meta name="description" content="Knopf halten, sprechen, loslassen und rückwärts anhören.">
+<meta name="theme-color" content="#F4F4F0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161718" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<style>
+/* Tokens: huepattl-rams-design. System fonts only, so the file stays self-contained. */
+:root {
+  color-scheme: light dark;
+  --bg: #F4F4F0; --bg-3: #DFDFD9; --line: #D2D3CD; --line-strong: #80817C;
+  --fg-3: #686A65; --fg-2: #4A4C4E; --fg: #1E1F21;
+  --accent: #E85D04; --accent-fg: #1E1F21; --time: #F5AA1C; --warning-ink: #B91C1C;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-sm: 0.8125rem; --text-base: 0.9375rem; --text-md: 1.0625rem; --text-xl: 1.625rem;
+  --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem;
+  --space-6: 1.5rem; --space-8: 2rem;
+  --radius-md: 4px; --target: 44px; --mic: 11rem;
+  --dur-quick: 120ms; --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161718; --bg-3: #28292B; --line: #333538; --line-strong: #6E706C;
+    --fg-3: #9C9E99; --fg-2: #C2C3BE; --fg: #EDEDE8;
+    --accent: #F07A2A; --warning-ink: #F0605A;
+  }
+}
+@media (max-height: 40rem) { :root { --mic: 8rem; } }
+@media (prefers-reduced-motion: reduce) { :root { --dur-quick: 0ms; } }
+
+* { box-sizing: border-box; margin: 0; }
+body {
+  min-height: 100vh; min-height: 100dvh;
+  max-width: 26rem; margin: 0 auto;
+  padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-6) max(var(--space-4), env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: var(--space-6);
+  background: var(--bg); color: var(--fg);
+  font: 400 var(--text-base)/1.45 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+a { color: inherit; }
+button { font: 500 var(--text-base)/1 var(--font-sans); color: var(--fg); cursor: pointer; touch-action: manipulation; }
+button:disabled { opacity: 0.4; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+h1 { font-size: var(--text-xl); font-weight: 600; line-height: 1.2; }
+
+.languages { display: flex; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.languages button { min-width: var(--target); height: var(--target); border: 0; background: transparent; color: var(--fg-3); font-size: var(--text-sm); }
+.languages button[aria-pressed="true"] { background: var(--bg-3); color: var(--fg); }
+
+.record { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-6); }
+.mic-frame { position: relative; width: calc(var(--mic) + 2rem); aspect-ratio: 1; display: grid; place-items: center; }
+.mic-frame svg.ring { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke-width: 3; pointer-events: none; }
+.ring .track { stroke: var(--line); }
+.ring .elapsed { stroke: var(--time); stroke-dasharray: 100 200; stroke-dashoffset: 101; }
+#mic {
+  width: var(--mic); height: var(--mic); border: 0; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-fg);
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  transition: background-color var(--dur-quick) var(--ease);
+}
+#mic:hover { background: color-mix(in srgb, var(--accent), var(--fg) 5%); }
+#mic.held { background: color-mix(in srgb, var(--accent), var(--fg) 14%); }
+#mic svg { width: 4rem; height: 4rem; pointer-events: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+#status { min-height: 3em; max-width: 20rem; text-align: center; text-wrap: balance; font-size: var(--text-md); font-variant-numeric: tabular-nums; }
+#status.error { color: var(--warning-ink); }
+
+.playback { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4) var(--space-3); padding-top: var(--space-6); border-top: 1px solid var(--line); }
+.play {
+  height: 3.5rem; display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+  background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+}
+.play:enabled:hover { background: color-mix(in srgb, var(--bg), var(--fg) 5%); }
+.play.playing { background: var(--fg); color: var(--bg); }
+.play svg { width: 1rem; height: 1rem; fill: currentColor; }
+.play .stop, .play.playing .start { display: none; }
+.play.playing .stop { display: inline; }
+
+.speed { grid-column: 1 / -1; }
+.speed-label { display: flex; justify-content: space-between; font-weight: 500; color: var(--fg-2); }
+output { font-variant-numeric: tabular-nums; color: var(--fg); }
+#speed { width: 100%; height: var(--target); accent-color: var(--fg); cursor: pointer; display: block; }
+.speed-ends { display: flex; justify-content: space-between; font-size: var(--text-sm); color: var(--fg-3); }
+
+footer { font-size: var(--text-sm); color: var(--fg-3); }
+footer summary { min-height: var(--target); display: flex; align-items: center; justify-content: center; cursor: pointer; text-decoration: underline; }
+footer summary::-webkit-details-marker { display: none; }
+footer p { margin-bottom: var(--space-2); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hüpattl! Rückwärts</h1>
+  <div class="languages" role="group" aria-label="Sprache / Language">
+    <button type="button" data-lang="de" aria-label="Deutsch">DE</button>
+    <button type="button" data-lang="en" aria-label="English">EN</button>
+  </div>
+</header>
+
+<main class="record">
+  <div class="mic-frame">
+    <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+      <circle class="track" cx="50" cy="50" r="48"/>
+      <circle class="elapsed" cx="50" cy="50" r="48" pathLength="100"/>
+    </svg>
+    <button type="button" id="mic" data-i18n-label="mic">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="8.75" y="2.75" width="6.5" height="11.5" rx="3.25"/>
+        <path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3M8.5 21.5h7"/>
+      </svg>
+    </button>
+  </div>
+  <p id="status" role="status"></p>
+</main>
+
+<section class="playback" data-i18n-label="playback">
+  <button type="button" class="play" data-direction="backward" disabled>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path class="start" d="M13 2v12L3 8z"/><path class="stop" d="M3 3h10v10H3z"/></svg>
+    <span></span>
+  </button>
+  <button type="button" class="play" data-direction="forward" disabled>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path class="start" d="M3 2v12l10-6z"/><path class="stop" d="M3 3h10v10H3z"/></svg>
+    <span></span>
+  </button>
+  <div class="speed">
+    <div class="speed-label"><label for="speed" data-i18n="speed"></label><output for="speed" id="speed-value"></output></div>
+    <input type="range" id="speed" min="-1" max="1" step="0.05" value="0">
+    <div class="speed-ends" aria-hidden="true"><span data-i18n="slow"></span><span data-i18n="fast"></span></div>
+  </div>
+</section>
+
+<footer>
+  <details>
+    <summary data-i18n="about"></summary>
+    <p data-i18n="privacy"></p>
+    <p data-i18n="license"></p>
+    <p><a data-i18n="product" data-i18n-href="productUrl"></a> · <a href="https://github.com/bjblazko/rueckwaerts" data-i18n="source"></a></p>
+  </details>
+</footer>
+
+<script>
+'use strict';
+
+const MAX_SECONDS = 15;
+const MIN_SECONDS = 0.15;
+const SILENT_PEAK = 0.005;      // below this level nothing was said
+const TRIM_LEVEL = 0.03;        // of the peak: quieter edges are cut off
+const TRIM_PADDING_SECONDS = 0.06;
+
+const TEXTS = {
+  de: {
+    mic: 'Aufnehmen: gedrückt halten', playback: 'Wiedergabe',
+    idle: 'Knopf halten und sprechen.',
+    waiting: 'Mikrofon wird gestartet …',
+    granted: 'Das Mikrofon ist bereit. Knopf halten und sprechen.',
+    recording: 'Sprich jetzt. Noch {0} s',
+    processing: 'Einen Moment …',
+    ready: 'Fertig. Hör es dir an oder nimm neu auf.',
+    limit: 'Nach {0} s ist Schluss. Hör es dir an oder nimm neu auf.',
+    tooShort: 'Das war zu kurz. Halte den Knopf, solange du sprichst.',
+    silent: 'Es war nichts zu hören. Prüfe das Mikrofon und sprich etwas lauter.',
+    denied: 'Kein Zugriff auf das Mikrofon. Erlaube ihn in den Einstellungen des Browsers.',
+    missing: 'Kein Mikrofon gefunden. Schließe eines an und versuche es noch einmal.',
+    insecure: 'Der Browser gibt das Mikrofon hier nicht frei. Öffne die App über https:// oder localhost.',
+    failed: 'Die Aufnahme hat nicht geklappt. Versuche es noch einmal.',
+    backward: 'Rückwärts', forward: 'Vorwärts', stop: 'Stopp',
+    speed: 'Tempo', slow: 'langsam und tief', fast: 'schnell und hoch',
+    about: 'Über diese App',
+    privacy: 'Deine Aufnahme bleibt im Arbeitsspeicher dieses Geräts. Sie wird nicht gespeichert und nicht gesendet. Beim Schließen oder bei der nächsten Aufnahme ist sie weg.',
+    license: '© 2026 Timo Böwing. Freie Software unter der MIT-Lizenz, ohne Gewährleistung.',
+    product: 'Produktseite', productUrl: 'https://huepattl.de/de/products/rueckwaerts', source: 'Quellcode',
+  },
+  en: {
+    mic: 'Record: press and hold', playback: 'Playback',
+    idle: 'Hold the button and speak.',
+    waiting: 'Starting the microphone …',
+    granted: 'The microphone is ready. Hold the button and speak.',
+    recording: 'Speak now. {0} s left',
+    processing: 'One moment …',
+    ready: 'Done. Listen to it or record again.',
+    limit: 'Recording stops after {0} s. Listen to it or record again.',
+    tooShort: 'That was too short. Hold the button while you speak.',
+    silent: 'There was nothing to hear. Check the microphone and speak a little louder.',
+    denied: 'No access to the microphone. Allow it in your browser settings.',
+    missing: 'No microphone found. Connect one and try again.',
+    insecure: 'The browser does not allow the microphone here. Open the app via https:// or localhost.',
+    failed: 'The recording did not work. Try again.',
+    backward: 'Backward', forward: 'Forward', stop: 'Stop',
+    speed: 'Speed', slow: 'slow and low', fast: 'fast and high',
+    about: 'About this app',
+    privacy: 'Your recording stays in the memory of this device. It is not saved and not sent. It is gone when you close the app or record again.',
+    license: '© 2026 Timo Böwing. Free software under the MIT license, without warranty.',
+    product: 'Product page', productUrl: 'https://huepattl.de/products/rueckwaerts', source: 'Source code',
+  },
+};
+const ERRORS = new Set(['tooShort', 'silent', 'denied', 'missing', 'insecure', 'failed']);
+
+const mic = document.getElementById('mic');
+const statusLine = document.getElementById('status');
+const ring = document.querySelector('.ring .elapsed');
+const speed = document.getElementById('speed');
+const playButtons = [...document.querySelectorAll('.play')];
+
+/* ---- Language and status ------------------------------------------- */
+
+let language = navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en';
+let status = { key: 'idle', value: '' };
+
+const text = (key, value = '') => TEXTS[language][key].replace('{0}', value);
+
+function showStatus(key, value = '') {
+  status = { key, value };
+  statusLine.textContent = text(key, value);
+  statusLine.classList.toggle('error', ERRORS.has(key));
+  // The countdown changes every second; a screen reader should not read each one.
+  statusLine.setAttribute('aria-live', key === 'recording' ? 'off' : 'polite');
+}
+
+function showLanguage(next) {
+  language = next;
+  document.documentElement.lang = language;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = text(el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-label]')) el.setAttribute('aria-label', text(el.dataset.i18nLabel));
+  for (const el of document.querySelectorAll('[data-i18n-href]')) el.href = text(el.dataset.i18nHref);
+  for (const el of document.querySelectorAll('[data-lang]')) el.setAttribute('aria-pressed', el.dataset.lang === language);
+  showStatus(status.key, status.value);
+  showPlaying();
+  showSpeed();
+}
+
+/* ---- Sound: pure functions on samples ------------------------------ */
+
+function peakOf(samples) {
+  let peak = 0;
+  for (const s of samples) peak = Math.max(peak, Math.abs(s));
+  return peak;
+}
+
+// Cuts the silence before and after the words, so playback starts right away in both directions.
+function trimSilence(samples, sampleRate) {
+  const level = peakOf(samples) * TRIM_LEVEL;
+  const padding = Math.round(TRIM_PADDING_SECONDS * sampleRate);
+  let start = 0;
+  let end = samples.length;
+  while (start < end && Math.abs(samples[start]) < level) start++;
+  while (end > start && Math.abs(samples[end - 1]) < level) end--;
+  return samples.slice(Math.max(0, start - padding), end + padding);
+}
+
+function toBuffer(samples, sampleRate) {
+  const buffer = new AudioBuffer({ length: samples.length, numberOfChannels: 1, sampleRate });
+  buffer.copyToChannel(samples, 0);
+  return buffer;
+}
+
+// Turns the recorded file into { forward, backward }, or into the key of an error text.
+async function prepareClip(blob) {
+  const decoder = new OfflineAudioContext(1, 1, 48000);
+  const decoded = await decoder.decodeAudioData(await blob.arrayBuffer());
+  if (decoded.duration < MIN_SECONDS) return { error: 'tooShort' };
+  const recorded = decoded.getChannelData(0);
+  if (peakOf(recorded) < SILENT_PEAK) return { error: 'silent' };
+  const samples = trimSilence(recorded, decoded.sampleRate);
+  return {
+    forward: toBuffer(samples, decoded.sampleRate),
+    backward: toBuffer(samples.slice().reverse(), decoded.sampleRate),
+  };
+}
+
+/* ---- Playback ------------------------------------------------------ */
+
+let clip = null;       // { forward, backward } AudioBuffers, in memory only
+let playing = null;    // { direction, source }
+let speaker = null;    // AudioContext, created on the first playback
+
+// The slider is logarithmic: the same way left and right is half and double the speed.
+const playbackRate = () => 2 ** Number(speed.value);
+
+// iPhone and iPad: "playback" is audible with the silent switch on, but would block the microphone.
+function useAudioSession(type) {
+  if (navigator.audioSession) navigator.audioSession.type = type;
+}
+
+function enablePlayback(enabled) {
+  for (const button of playButtons) button.disabled = !enabled || !clip;
+}
+
+function stopPlaying() {
+  if (!playing) return;
+  playing.source.onended = null;
+  playing.source.stop();
+  playing = null;
+  showPlaying();
+}
+
+function play(direction) {
+  stopPlaying();
+  useAudioSession('playback');
+  speaker ??= new AudioContext();
+  speaker.resume();
+  const source = new AudioBufferSourceNode(speaker, { buffer: clip[direction], playbackRate: playbackRate() });
+  source.connect(speaker.destination);
+  source.onended = () => { playing = null; showPlaying(); };
+  source.start();
+  playing = { direction, source };
+  showPlaying();
+}
+
+function showPlaying() {
+  for (const button of playButtons) {
+    const isPlaying = playing?.direction === button.dataset.direction;
+    button.classList.toggle('playing', isPlaying);
+    button.querySelector('span').textContent = text(isPlaying ? 'stop' : button.dataset.direction);
+  }
+}
+
+function showSpeed() {
+  const label = playbackRate().toLocaleString(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '×';
+  document.getElementById('speed-value').textContent = label;
+  speed.setAttribute('aria-valuetext', label);
+}
+
+/* ---- Recording ----------------------------------------------------- */
+
+let take = null;    // the current press of the button: { released, recorder, limitReached }
+
+function microphoneError(error) {
+  if (error.name === 'NotAllowedError' || error.name === 'SecurityError') return 'denied';
+  if (error.name === 'NotFoundError') return 'missing';
+  return 'failed';
+}
+
+async function startTake() {
+  if (take) return;
+  if (!navigator.mediaDevices || !window.MediaRecorder) return showStatus('insecure');
+  stopPlaying();
+  enablePlayback(false);
+  useAudioSession('auto');
+  const current = take = { released: false, recorder: null, limitReached: false };
+  mic.classList.add('held');
+  showStatus('waiting');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // The permission prompt interrupts the first press; by now the button may be up again.
+    if (current.released) {
+      closeMicrophone(stream);
+      endTake('granted');
+    } else {
+      record(current, stream);
+    }
+  } catch (error) {
+    endTake(microphoneError(error));
+  }
+}
+
+function record(current, stream) {
+  const chunks = [];
+  const recorder = current.recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = event => chunks.push(event.data);
+  recorder.onstart = () => showCountdown(current, performance.now());
+  recorder.onstop = () => {
+    closeMicrophone(stream);
+    finishTake(current, new Blob(chunks, { type: recorder.mimeType }));
+  };
+  recorder.start();
+}
+
+function showCountdown(current, startedAt) {
+  if (current.recorder.state !== 'recording') return;
+  const elapsed = (performance.now() - startedAt) / 1000;
+  if (elapsed >= MAX_SECONDS) {
+    current.limitReached = true;
+    releaseTake();
+    return;
+  }
+  ring.style.strokeDashoffset = 100 - (elapsed / MAX_SECONDS) * 100;
+  const secondsLeft = Math.ceil(MAX_SECONDS - elapsed);
+  if (status.key !== 'recording' || status.value !== secondsLeft) showStatus('recording', secondsLeft);
+  setTimeout(showCountdown, 50, current, startedAt);
+}
+
+function releaseTake() {
+  if (!take || take.released) return;
+  take.released = true;
+  mic.classList.remove('held');
+  if (take.recorder?.state === 'recording') take.recorder.stop();
+}
+
+async function finishTake(current, blob) {
+  showStatus('processing');
+  try {
+    const result = await prepareClip(blob);
+    if (result.error) return endTake(result.error);
+    clip = result;
+    if (current.limitReached) endTake('limit', MAX_SECONDS);
+    else endTake('ready');
+  } catch {
+    // An almost empty recording cannot be decoded.
+    endTake('tooShort');
+  }
+}
+
+function endTake(statusKey, value) {
+  take = null;
+  enablePlayback(true);    // after a failed take the previous one is still there
+  mic.classList.remove('held');
+  ring.style.strokeDashoffset = 101;    // just past the start, so no speck remains
+  showStatus(statusKey, value);
+}
+
+// Ends the microphone access, so the browser's recording indicator goes off.
+function closeMicrophone(stream) {
+  for (const track of stream.getTracks()) track.stop();
+}
+
+/* ---- Events -------------------------------------------------------- */
+
+const isPressKey = event => event.key === ' ' || event.key === 'Enter';
+
+mic.addEventListener('pointerdown', event => {
+  if (event.button !== 0) return;
+  mic.setPointerCapture(event.pointerId);
+  startTake();
+});
+mic.addEventListener('lostpointercapture', releaseTake);
+mic.addEventListener('contextmenu', event => event.preventDefault());
+mic.addEventListener('keydown', event => {
+  if (!isPressKey(event)) return;
+  event.preventDefault();
+  if (!event.repeat) startTake();
+});
+mic.addEventListener('keyup', event => {
+  if (!isPressKey(event)) return;
+  event.preventDefault();
+  releaseTake();
+});
+// Screen readers and voice control click without holding: first click starts, second one stops.
+mic.addEventListener('click', event => {
+  if (event.detail !== 0) return;
+  if (take) releaseTake();
+  else startTake();
+});
+mic.addEventListener('blur', releaseTake);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseTake(); });
+
+for (const button of playButtons) {
+  button.addEventListener('click', () => {
+    if (playing?.direction === button.dataset.direction) stopPlaying();
+    else play(button.dataset.direction);
+  });
+}
+speed.addEventListener('input', () => {
+  showSpeed();
+  if (playing) playing.source.playbackRate.value = playbackRate();
+});
+for (const button of document.querySelectorAll('[data-lang]')) {
+  button.addEventListener('click', () => showLanguage(button.dataset.lang));
+}
+
+showLanguage(language);
+
+// Offline use needs sw.js next to this file; without it the app works the same, online.
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
