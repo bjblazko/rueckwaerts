@@ -3,26 +3,45 @@
 Hold the button, say something, let go, and hear it backward. A small web app for the fun of
 finding out what words sound like in reverse, in German and English.
 
+> **Everything stays on your device.** The app runs entirely in your browser. Your recording is never
+> uploaded and never saved; it exists only in memory until you record again or close the page.
+
+**Try it: [rueckwaerts.huepattl.de](https://rueckwaerts.huepattl.de)** ·
+[Product page](https://huepattl.de/products/rueckwaerts) ·
+[Download](https://github.com/bjblazko/rueckwaerts/releases/latest)
+
+| Record | Listen |
+| --- | --- |
+| ![Recording: a yellow ring around the microphone button, the seconds left below](docs/images/recording.png) | ![After recording: a switch for Backward and Forward, the Play button and the speed slider](docs/images/ready.png) |
+
+## Features
+
 - Records while you hold the button (mouse, finger, space bar or Enter), up to 15 seconds.
 - Plays it backward as soon as you let go. Switch the direction, or play it again as often as you like.
 - The speed slider works like a tape: slow is low, fast is high (0.5× to 2×), also while playing.
-- **Nothing is saved and nothing is sent.** The recording exists only in memory. It is gone when you
-  close the page or make a new one. The page's Content Security Policy (`connect-src 'none'`)
-  forbids it to make connections.
+- Installs as an app (PWA) and works offline.
+- No backend, no dependencies, no build step, no account.
+
+## Privacy
+
+- Nothing is uploaded. The page's Content Security Policy (`connect-src 'none'`) forbids it to make
+  connections.
+- Nothing is saved: no recordings, no settings, no cookies. For offline use the browser caches the
+  app's own files.
 - The microphone stays ready for up to a minute after a recording, then it is switched off. It records
   only while you hold the button, and for 0.3 seconds after.
 
-No backend, no dependencies, no build step.
-
 ## Run it yourself
 
-`index.html` is the whole app. Put it on any web server, or open it from your disk.
+`index.html` is the whole app. [Download it](https://github.com/bjblazko/rueckwaerts/releases/latest)
+and put it on any web server, or open it from your disk.
 
 Browsers only allow the microphone on **`https://`** addresses and on `localhost`, so a server on
 your network needs a certificate. When you open the file directly from your disk, browsers do not
 remember the permission and ask again each time the microphone is opened.
 
-To make it installable and usable offline (a PWA), put these files next to it:
+To make it installable and usable offline, put these files next to it (all of them are in
+`rueckwaerts.zip` of the release):
 
 ```
 index.html
@@ -44,6 +63,11 @@ inline scripts and styles, and the microphone. For Caddy:
 header Permissions-Policy "microphone=(self)"
 ```
 
+## Browsers
+
+Used by hand with a real microphone in Chrome and Safari on macOS. Any browser with `MediaRecorder`
+and Web Audio should work.
+
 ## Test
 
 ```sh
@@ -62,4 +86,4 @@ See [docs/DESIGN.md](docs/DESIGN.md).
 
 ## License
 
-[MIT](LICENSE), without warranty.
+[Apache License 2.0](LICENSE), without warranty. Copyright 2026 Timo Böwing.

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
   Hüpattl! Rückwärts
-  Copyright (c) 2026 Timo Böwing. MIT License, provided without warranty:
+  Copyright 2026 Timo Böwing. Apache License 2.0, provided without warranty:
   https://github.com/bjblazko/rueckwaerts/blob/main/LICENSE
 
   This file is the whole app. The files next to it (manifest, sw.js, icons)
@@ -109,6 +109,7 @@ footer { font-size: var(--text-sm); color: var(--fg-3); }
 footer summary { min-height: var(--target); display: flex; align-items: center; justify-content: center; cursor: pointer; text-decoration: underline; }
 footer summary::-webkit-details-marker { display: none; }
 footer p { margin-bottom: var(--space-2); }
+footer .local { margin: 0; text-align: center; color: var(--fg-2); }
 </style>
 </head>
 <body>
@@ -153,6 +154,7 @@ footer p { margin-bottom: var(--space-2); }
 </section>
 
 <footer>
+  <p class="local" data-i18n="local"></p>
   <details>
     <summary data-i18n="about"></summary>
     <p data-i18n="privacy"></p>
@@ -190,9 +192,10 @@ const TEXTS = {
     failed: 'Die Aufnahme hat nicht geklappt. Versuche es noch einmal.',
     direction: 'Richtung', backward: 'Rückwärts', forward: 'Vorwärts', play: 'Abspielen', stop: 'Stopp',
     speed: 'Tempo', slow: 'langsam und tief', fast: 'schnell und hoch',
+    local: 'Alles bleibt auf deinem Gerät. Nichts wird hochgeladen.',
     about: 'Über diese App',
     privacy: 'Deine Aufnahme bleibt im Arbeitsspeicher dieses Geräts. Sie wird nicht gespeichert und nicht gesendet. Beim Schließen oder bei der nächsten Aufnahme ist sie weg. Das Mikrofon bleibt nach einer Aufnahme bis zu einer Minute bereit, damit die nächste sofort beginnt. Aufgenommen wird nur, solange du den Knopf hältst, und einen kurzen Moment danach.',
-    license: '© 2026 Timo Böwing. Freie Software unter der MIT-Lizenz, ohne Gewährleistung.',
+    license: '© 2026 Timo Böwing. Freie Software unter der Apache-Lizenz 2.0, ohne Gewährleistung.',
     product: 'Produktseite', productUrl: 'https://huepattl.de/de/products/rueckwaerts', source: 'Quellcode',
   },
   en: {
@@ -212,9 +215,10 @@ const TEXTS = {
     failed: 'The recording did not work. Try again.',
     direction: 'Direction', backward: 'Backward', forward: 'Forward', play: 'Play', stop: 'Stop',
     speed: 'Speed', slow: 'slow and low', fast: 'fast and high',
+    local: 'Everything stays on your device. Nothing is uploaded.',
     about: 'About this app',
     privacy: 'Your recording stays in the memory of this device. It is not saved and not sent. It is gone when you close the app or record again. The microphone stays ready for up to a minute after a recording, so the next one starts at once. It records only while you hold the button, and for a brief moment after.',
-    license: '© 2026 Timo Böwing. Free software under the MIT license, without warranty.',
+    license: '© 2026 Timo Böwing. Free software under the Apache License 2.0, without warranty.',
     product: 'Product page', productUrl: 'https://huepattl.de/products/rueckwaerts', source: 'Source code',
   },
 };
