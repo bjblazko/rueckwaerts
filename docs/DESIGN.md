@@ -7,8 +7,12 @@ Follows the `huepattl-rams-design` skill. The one job of the screen: record a wo
 - **One file.** `index.html` holds markup, styles and script, so people can download and host a single
   file. Manifest, service worker and icons sit beside it and are optional.
 - **15 seconds at most.** Enough for a sentence; the ring and the countdown show the time left.
-- **The microphone is opened for each recording and closed right after.** Keeping it open would start
-  faster, but the browser's recording indicator would stay on. The status says when to speak.
+- **The microphone stays open for up to a minute after a recording,** or until the page is hidden.
+  Opening it for each press cut off the first syllable, and on `file://`, where browsers forget the
+  permission, the prompt interrupted every single press. The price is that the browser's microphone
+  indicator stays on for that time; the app says so under "About this app".
+- **Recording runs on for 0.3 s after release,** because the finger is up before the last sound is out.
+- **No echo cancellation or noise suppression:** they are made for calls and swallow quiet beginnings.
 - **Silence at both ends is cut off,** so backward playback starts right away.
 - **Tape-style speed:** pitch follows speed. The slider is logarithmic with normal speed in the middle.
 - **A failed or too short take keeps the previous recording.**

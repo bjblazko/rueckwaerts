@@ -9,6 +9,8 @@ finding out what words sound like in reverse, in German and English.
 - **Nothing is saved and nothing is sent.** The recording exists only in memory. It is gone when you
   close the page or make a new one. The page's Content Security Policy (`connect-src 'none'`)
   forbids it to make connections.
+- The microphone stays ready for up to a minute after a recording, then it is switched off. It records
+  only while you hold the button, and for 0.3 seconds after.
 
 No backend, no dependencies, no build step.
 
@@ -17,8 +19,8 @@ No backend, no dependencies, no build step.
 `index.html` is the whole app. Put it on any web server, or open it from your disk.
 
 Browsers only allow the microphone on **`https://`** addresses and on `localhost`, so a server on
-your network needs a certificate. Opening the file directly works in Chrome; other browsers may
-refuse the microphone there or ask for permission every time.
+your network needs a certificate. When you open the file directly from your disk, browsers do not
+remember the permission and ask again each time the microphone is opened.
 
 To make it installable and usable offline (a PWA), put these files next to it:
 
@@ -51,8 +53,8 @@ CHROME=/path/to/chrome node test/e2e.mjs
 ```
 
 The test drives a real Chrome with a fake microphone and checks, among other things, that the
-backward sound is the exact reverse, that the microphone is switched off after each recording, and
-that nothing is stored or sent.
+backward sound is the exact reverse, that the permission is asked for only once, that the microphone
+is switched off when you leave the page, and that nothing is stored or sent.
 
 ## Design
 

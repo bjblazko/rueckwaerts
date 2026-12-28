@@ -198,6 +198,7 @@ try {
   });
 
   await check('a failed take keeps the previous recording', async () => {
+    await run(`closeMicrophone()`);
     await run(`navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('', 'NotAllowedError'); }`);
     await app.press();
     await app.waitForStatus(/Kein Zugriff/);
@@ -206,14 +207,54 @@ try {
     await app.screenshot('denied');
   });
 
-  await check('stops by itself after 15 s and turns the microphone off', async () => {
+  await check('a permission prompt interrupts only the first press', async () => {
     await app.open(address);
-    await run(`{ const get = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => window.stream = await get(c); }`);
+    await run(`{
+      const get = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      window.prompts = 0;
+      navigator.mediaDevices.getUserMedia = async constraints => {
+        prompts++;
+        await new Promise(resolve => setTimeout(resolve, 600));    // the person reads and clicks "Allow"
+        return window.stream = await get(constraints);
+      };
+    }`);
+    await app.press();
+    await app.release();
+    await app.waitForStatus(/bereit/);
+    for (let i = 0; i < 2; i++) {
+      await record(0.8);
+      await app.waitForStatus(/Fertig/);
+    }
+    assert.equal(await run(`prompts`), 1);
+  });
+
+  await check('keeps recording for a moment after the release', async () => {
+    const blobSeconds = await run(`new Promise(resolve => {
+      const prepare = prepareClip;
+      prepareClip = async blob => {
+        prepareClip = prepare;
+        const sound = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await blob.arrayBuffer());
+        resolve(sound.duration);
+        return prepare(blob);
+      };
+      startTake().then(() => setTimeout(releaseTake, 1000));
+    })`);
+    assert.ok(blobSeconds > 1.15 && blobSeconds < 1.6, `${blobSeconds} s`);
+    await app.waitForStatus(/Fertig/);
+  });
+
+  await check('stops by itself after 15 s', async () => {
     await app.press();
     await app.waitForStatus(/Nach 15 s ist Schluss/, 18000);
     await app.release();
-    assert.deepEqual(await run(`stream.getTracks().map(t => t.readyState)`), ['ended']);
     assert.deepEqual(await disabled(), [false, false]);
+  });
+
+  await check('turns the microphone off when the page is left', async () => {
+    const trackState = () => run(`stream.getTracks()[0].readyState`);
+    assert.equal(await trackState(), 'live');
+    await run(`Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden`);
+    assert.equal(await trackState(), 'ended');
   });
 
   await check('stores nothing and sends nothing', async () => {

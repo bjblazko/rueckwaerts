@@ -163,9 +163,11 @@ footer p { margin-bottom: var(--space-2); }
 
 const MAX_SECONDS = 15;
 const MIN_SECONDS = 0.15;
+const TAIL_SECONDS = 0.3;       // still recorded after the button is released
+const MICROPHONE_OPEN_SECONDS = 60;
 const SILENT_PEAK = 0.005;      // below this level nothing was said
-const TRIM_LEVEL = 0.03;        // of the peak: quieter edges are cut off
-const TRIM_PADDING_SECONDS = 0.06;
+const TRIM_LEVEL = 0.015;       // of the peak: quieter edges are cut off
+const TRIM_PADDING_SECONDS = 0.1;
 
 const TEXTS = {
   de: {
@@ -186,7 +188,7 @@ const TEXTS = {
     backward: 'Rückwärts', forward: 'Vorwärts', stop: 'Stopp',
     speed: 'Tempo', slow: 'langsam und tief', fast: 'schnell und hoch',
     about: 'Über diese App',
-    privacy: 'Deine Aufnahme bleibt im Arbeitsspeicher dieses Geräts. Sie wird nicht gespeichert und nicht gesendet. Beim Schließen oder bei der nächsten Aufnahme ist sie weg.',
+    privacy: 'Deine Aufnahme bleibt im Arbeitsspeicher dieses Geräts. Sie wird nicht gespeichert und nicht gesendet. Beim Schließen oder bei der nächsten Aufnahme ist sie weg. Das Mikrofon bleibt nach einer Aufnahme bis zu einer Minute bereit, damit die nächste sofort beginnt. Aufgenommen wird nur, solange du den Knopf hältst, und einen kurzen Moment danach.',
     license: '© 2026 Timo Böwing. Freie Software unter der MIT-Lizenz, ohne Gewährleistung.',
     product: 'Produktseite', productUrl: 'https://huepattl.de/de/products/rueckwaerts', source: 'Quellcode',
   },
@@ -208,7 +210,7 @@ const TEXTS = {
     backward: 'Backward', forward: 'Forward', stop: 'Stop',
     speed: 'Speed', slow: 'slow and low', fast: 'fast and high',
     about: 'About this app',
-    privacy: 'Your recording stays in the memory of this device. It is not saved and not sent. It is gone when you close the app or record again.',
+    privacy: 'Your recording stays in the memory of this device. It is not saved and not sent. It is gone when you close the app or record again. The microphone stays ready for up to a minute after a recording, so the next one starts at once. It records only while you hold the button, and for a brief moment after.',
     license: '© 2026 Timo Böwing. Free software under the MIT license, without warranty.',
     product: 'Product page', productUrl: 'https://huepattl.de/products/rueckwaerts', source: 'Source code',
   },
@@ -277,7 +279,6 @@ function toBuffer(samples, sampleRate) {
 async function prepareClip(blob) {
   const decoder = new OfflineAudioContext(1, 1, 48000);
   const decoded = await decoder.decodeAudioData(await blob.arrayBuffer());
-  if (decoded.duration < MIN_SECONDS) return { error: 'tooShort' };
   const recorded = decoded.getChannelData(0);
   if (peakOf(recorded) < SILENT_PEAK) return { error: 'silent' };
   const samples = trimSilence(recorded, decoded.sampleRate);
@@ -296,9 +297,9 @@ let speaker = null;    // AudioContext, created on the first playback
 // The slider is logarithmic: the same way left and right is half and double the speed.
 const playbackRate = () => 2 ** Number(speed.value);
 
-// iPhone and iPad: "playback" is audible with the silent switch on, but would block the microphone.
-function useAudioSession(type) {
-  if (navigator.audioSession) navigator.audioSession.type = type;
+// iPhone and iPad: audible with the silent switch on, without cutting off the open microphone.
+function useAudioSession() {
+  if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
 }
 
 function enablePlayback(enabled) {
@@ -315,7 +316,7 @@ function stopPlaying() {
 
 function play(direction) {
   stopPlaying();
-  useAudioSession('playback');
+  useAudioSession();
   speaker ??= new AudioContext();
   speaker.resume();
   const source = new AudioBufferSourceNode(speaker, { buffer: clip[direction], playbackRate: playbackRate() });
@@ -340,9 +341,38 @@ function showSpeed() {
   speed.setAttribute('aria-valuetext', label);
 }
 
+/* ---- Microphone ---------------------------------------------------- */
+
+// The microphone stays open for a moment after a recording. Opening it for every press would cut
+// off the first syllable, and browsers that forget the permission (file://) would ask every time.
+let microphone = null;    // MediaStream
+let closeTimer = 0;
+
+const isMicrophoneOpen = () => microphone?.getAudioTracks().some(track => track.readyState === 'live');
+
+async function openMicrophone() {
+  clearTimeout(closeTimer);
+  if (isMicrophoneOpen()) return;
+  // Made for calls, these filters swallow quiet beginnings and make Safari turn down the playback.
+  const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
+  microphone = await navigator.mediaDevices.getUserMedia({ audio });
+}
+
+function closeMicrophone() {
+  clearTimeout(closeTimer);
+  for (const track of microphone?.getTracks() ?? []) track.stop();
+  microphone = null;
+}
+
+function closeMicrophoneLater() {
+  clearTimeout(closeTimer);
+  if (document.hidden) closeMicrophone();
+  else closeTimer = setTimeout(closeMicrophone, MICROPHONE_OPEN_SECONDS * 1000);
+}
+
 /* ---- Recording ----------------------------------------------------- */
 
-let take = null;    // the current press of the button: { released, recorder, limitReached }
+let take = null;    // the current press of the button: { released, recorder, startedAt, problem, limitReached }
 
 function microphoneError(error) {
   if (error.name === 'NotAllowedError' || error.name === 'SecurityError') return 'denied';
@@ -355,39 +385,35 @@ async function startTake() {
   if (!navigator.mediaDevices || !window.MediaRecorder) return showStatus('insecure');
   stopPlaying();
   enablePlayback(false);
-  useAudioSession('auto');
-  const current = take = { released: false, recorder: null, limitReached: false };
+  useAudioSession();
+  const current = take = { released: false, recorder: null, startedAt: 0, problem: null, limitReached: false };
   mic.classList.add('held');
-  showStatus('waiting');
+  if (!isMicrophoneOpen()) showStatus('waiting');
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    await openMicrophone();
     // The permission prompt interrupts the first press; by now the button may be up again.
-    if (current.released) {
-      closeMicrophone(stream);
-      endTake('granted');
-    } else {
-      record(current, stream);
-    }
+    if (current.released) endTake('granted');
+    else record(current);
   } catch (error) {
     endTake(microphoneError(error));
   }
 }
 
-function record(current, stream) {
+function record(current) {
   const chunks = [];
-  const recorder = current.recorder = new MediaRecorder(stream);
+  const recorder = current.recorder = new MediaRecorder(microphone);
   recorder.ondataavailable = event => chunks.push(event.data);
-  recorder.onstart = () => showCountdown(current, performance.now());
-  recorder.onstop = () => {
-    closeMicrophone(stream);
-    finishTake(current, new Blob(chunks, { type: recorder.mimeType }));
+  recorder.onstart = () => {
+    current.startedAt = performance.now();
+    showCountdown(current);
   };
+  recorder.onstop = () => finishTake(current, new Blob(chunks, { type: recorder.mimeType }));
   recorder.start();
 }
 
-function showCountdown(current, startedAt) {
-  if (current.recorder.state !== 'recording') return;
-  const elapsed = (performance.now() - startedAt) / 1000;
+function showCountdown(current) {
+  if (current.released || current.recorder.state !== 'recording') return;
+  const elapsed = (performance.now() - current.startedAt) / 1000;
   if (elapsed >= MAX_SECONDS) {
     current.limitReached = true;
     releaseTake();
@@ -396,18 +422,23 @@ function showCountdown(current, startedAt) {
   ring.style.strokeDashoffset = 100 - (elapsed / MAX_SECONDS) * 100;
   const secondsLeft = Math.ceil(MAX_SECONDS - elapsed);
   if (status.key !== 'recording' || status.value !== secondsLeft) showStatus('recording', secondsLeft);
-  setTimeout(showCountdown, 50, current, startedAt);
+  setTimeout(showCountdown, 50, current);
 }
 
 function releaseTake() {
   if (!take || take.released) return;
+  const { recorder, startedAt } = take;
   take.released = true;
   mic.classList.remove('held');
-  if (take.recorder?.state === 'recording') take.recorder.stop();
+  if (!recorder) return;    // still waiting for the microphone; startTake() ends the take
+  if (!startedAt || performance.now() - startedAt < MIN_SECONDS * 1000) take.problem = 'tooShort';
+  showStatus('processing');
+  // The finger is often up before the last sound is out, so the recording runs on for a moment.
+  setTimeout(() => { if (recorder.state === 'recording') recorder.stop(); }, TAIL_SECONDS * 1000);
 }
 
 async function finishTake(current, blob) {
-  showStatus('processing');
+  if (current.problem) return endTake(current.problem);
   try {
     const result = await prepareClip(blob);
     if (result.error) return endTake(result.error);
@@ -415,8 +446,7 @@ async function finishTake(current, blob) {
     if (current.limitReached) endTake('limit', MAX_SECONDS);
     else endTake('ready');
   } catch {
-    // An almost empty recording cannot be decoded.
-    endTake('tooShort');
+    endTake('failed');
   }
 }
 
@@ -426,11 +456,7 @@ function endTake(statusKey, value) {
   mic.classList.remove('held');
   ring.style.strokeDashoffset = 101;    // just past the start, so no speck remains
   showStatus(statusKey, value);
-}
-
-// Ends the microphone access, so the browser's recording indicator goes off.
-function closeMicrophone(stream) {
-  for (const track of stream.getTracks()) track.stop();
+  closeMicrophoneLater();
 }
 
 /* ---- Events -------------------------------------------------------- */
@@ -461,7 +487,11 @@ mic.addEventListener('click', event => {
   else startTake();
 });
 mic.addEventListener('blur', releaseTake);
-document.addEventListener('visibilitychange', () => { if (document.hidden) releaseTake(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  if (take) releaseTake();
+  else closeMicrophone();
+});
 
 for (const button of playButtons) {
   button.addEventListener('click', () => {
